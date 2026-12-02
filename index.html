@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>대회 파인더</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2f5bea">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--mute:#667085;--line:#e4e7ec;--acc:#2f5bea;--acc2:#e8eeff;--warn:#d92d20;--ok:#067647}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#181b22;--ink:#eef0f4;--mute:#98a2b3;--line:#2a2f3a;--acc:#7b9bff;--acc2:#1d2540;--warn:#ff7a70;--ok:#4ade80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+header{padding-top:max(12px,env(safe-area-inset-top))!important;position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:center}
+header h1{font-size:18px;margin:0;flex:0 0 auto}
+header input[type=search]{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 12px;border-radius:10px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.filters label{font-size:12px;color:var(--mute);display:block;margin-bottom:3px}
+.filters select,.filters input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 11px;font-size:13px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px;color:var(--mute);font-size:13px;gap:8px;flex-wrap:wrap}
+.note{background:var(--acc2);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;display:flex;text-align:left;padding:0;color:var(--ink)}
+.card:hover{border-color:var(--acc)}
+.card.past{opacity:.55}
+.thumb{position:relative;overflow:hidden;width:84px;flex:0 0 84px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:22px;padding:6px;text-align:center;word-break:keep-all}
+.cbody{padding:11px 12px;min-width:0;flex:1}
+.cbody h3{margin:0 0 3px;font-size:15px;line-height:1.3}
+.meta{font-size:12.5px;color:var(--mute)}
+.tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.tag{font-size:11.5px;background:var(--acc2);color:var(--acc);border-radius:6px;padding:1px 7px}
+.dday{font-weight:700;font-size:13px}
+.dday.soon{color:var(--warn)}
+.empty{text-align:center;color:var(--mute);padding:48px 0}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.overlay.show{display:flex}
+.sheet{background:var(--card);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px}
+@media(min-width:760px){.overlay{align-items:center}.sheet{border-radius:18px}}
+.detail{display:grid;grid-template-columns:200px 1fr;gap:16px}
+@media(max-width:560px){.detail{grid-template-columns:1fr}}
+.poster{position:relative;overflow:hidden;aspect-ratio:3/4;border-radius:12px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;padding:16px;font-weight:800;word-break:keep-all}
+.poster .pt{font-size:22px;line-height:1.25}
+.poster .ps{font-size:12px;font-weight:600;opacity:.9}
+dl{margin:0;display:grid;grid-template-columns:84px 1fr;gap:8px 10px}
+dt{color:var(--mute);font-size:13px}dd{margin:0}
+.row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+a.btn{text-decoration:none;display:inline-block}
+.pref-grid{display:grid;gap:12px}
+h2{margin:0 0 4px;font-size:18px}
+.sub{color:var(--mute);font-size:13px;margin:0 0 12px}
+.thumb img,.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.badge{display:inline-block;background:var(--warn);color:#fff;font-size:10.5px;border-radius:5px;padding:0 5px;margin-left:5px;vertical-align:middle}
+textarea.json{width:100%;height:90px;font:12px/1.4 monospace;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏆 대회 파인더</h1>
+  <input id="q" type="search" placeholder="대회 이름, 주최, 키워드 검색">
+  <button class="btn" id="prefBtn" title="관심사 설정">⚙️</button>
+</header>
+<main>
+  <div class="filters">
+    <div><label>내 나이(만)</label><input id="age" type="number" min="5" max="99" placeholder="전체"></div>
+    <div><label>국가</label><select id="country"></select></div>
+    <div><label>정렬</label>
+      <select id="sort"><option value="deadline">마감 임박순</option><option value="new">최근 등록순</option></select></div>
+    <div><label>마감된 대회</label>
+      <select id="past"><option value="hide">숨기기</option><option value="show">보이기</option></select></div>
+  </div>
+  <div class="chips" id="fieldChips"></div>
+  <div id="notice"></div>
+  <div class="bar"><span id="count"></span><span id="fresh"></span></div>
+  <div class="grid" id="list"></div>
+</main>
+
+<div class="overlay" id="detailOv"><div class="sheet" id="detail"></div></div>
+<div class="overlay" id="prefOv"><div class="sheet" id="prefSheet"></div></div>
+
+<script>
+const FIELDS=["과학","공학/로봇","코딩/SW","수학","우주/항공","발명/특허","디자인/예술","창업/경영","글쓰기/공모전","기타"];
+const COUNTRIES=["Global","한국","미국","일본","중국","영국","독일","캐나다","호주","싱가포르","인도","기타"];
+const COLORS={"과학":"#1f7a8c","공학/로봇":"#3a4ed5","코딩/SW":"#6a35c9","수학":"#b5446e","우주/항공":"#12355b","발명/특허":"#c26a00","디자인/예술":"#c2255c","창업/경영":"#2b8a3e","글쓰기/공모전":"#8a5a2b","기타":"#475467"};
+const $=id=>document.getElementById(id);
+const todayStr=()=>{const d=new Date();return d.toISOString().slice(0,10)};
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+
+
+// ---- 상태 ----
+let contests=[],loaded=false;
+const prefs={fields:[],age:"",countries:["Global","한국"]};
+const filt={q:"",age:"",country:"all",fields:new Set(),sort:"deadline",past:"hide"};
+
+function loadLocal(){try{const p=JSON.parse(localStorage.getItem("cf_prefs")||"null");if(p){Object.assign(prefs,p);return true}}catch(e){}return false}
+function saveLocal(){try{localStorage.setItem("cf_prefs",JSON.stringify(prefs))}catch(e){}}
+
+function el(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){if(k==="class")e.className=attrs[k];else if(k.startsWith("on"))e.addEventListener(k.slice(2),attrs[k]);else e.setAttribute(k,attrs[k])}for(const c of kids.flat()){if(c==null)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
+const safeUrl=u=>typeof u==="string"&&u.startsWith("https://")?u:null;
+const dleft=d=>{if(!d)return null;return Math.ceil((new Date(d+"T23:59:59")-new Date())/86400000)};
+const ddayText=n=>n==null?"상시/미정":n<0?"마감됨":n===0?"D-DAY":"D-"+n;
+const colorOf=c=>COLORS[(c.fields&&c.fields[0])||"기타"]||COLORS["기타"];
+const ageText=c=>{const a=c.ageMin,b=c.ageMax;if(a==null&&b==null)return"제한 없음";if(b>=99)return a+"세 이상";if(a==null)return b+"세 이하";return a+"~"+b+"세"};
+const scopeText=c=>(c.countries||[]).join(", ")||"미정";
+
+// ---- 필터 ----
+function matches(c){
+  if(filt.q){const s=[c.title,c.organizer,c.summary,(c.fields||[]).join(" ")].join(" ").toLowerCase();if(!s.includes(filt.q.toLowerCase()))return false}
+  if(filt.age!==""){const a=+filt.age;if(c.ageMin!=null&&a<c.ageMin)return false;if(c.ageMax!=null&&a>c.ageMax)return false}
+  if(filt.country!=="all"){const cs=c.countries||[];if(filt.country==="Global"){if(!cs.includes("Global"))return false}else if(!(cs.includes(filt.country)||cs.includes("Global")))return false}
+  if(filt.fields.size&&!(c.fields||[]).some(f=>filt.fields.has(f)))return false;
+  if(filt.past==="hide"){const n=dleft(c.deadline);if(n!=null&&n<0)return false}
+  return true;
+}
+function render(){
+  const list=contests.filter(matches);
+  list.sort((a,b)=>filt.sort==="new"?(b.addedAt||"").localeCompare(a.addedAt||""):(()=>{const x=dleft(a.deadline),y=dleft(b.deadline);const px=x==null?9999:x<0?5000-x:x,py=y==null?9999:y<0?5000-y:y;return px-py})());
+  const box=$("list");box.replaceChildren();
+  if(!list.length)box.append(el("div",{class:"empty"},"조건에 맞는 대회가 없어요. 필터를 줄여 보세요."));
+  for(const c of list){
+    const n=dleft(c.deadline);
+    const th=el("div",{class:"thumb",style:"background:linear-gradient(160deg,"+colorOf(c)+",#0008)"},(c.fields&&c.fields[0])||"대회");
+    addPoster(th,c);
+    const body=el("div",{class:"cbody"},
+      el("h3",{},c.title,isNew(c)?el("span",{class:"badge"},"NEW"):null),
+      el("div",{class:"meta"},c.organizer||""),
+      el("div",{class:"meta"},ageText(c)+" · "+scopeText(c)),
+      el("div",{class:"meta"},"접수 마감 ",el("span",{class:"dday"+(n!=null&&n>=0&&n<=7?" soon":"")},ddayText(n)),c.deadline?" ("+c.deadline+")":""),
+      el("div",{class:"tags"},(c.fields||[]).map(f=>el("span",{class:"tag"},f))));
+    box.append(el("button",{class:"card"+(n!=null&&n<0?" past":""),onclick:()=>openDetail(c)},th,body));
+  }
+  $("count").textContent=list.length+"개 대회";
+  $("fresh").textContent="";
+  $("notice").replaceChildren(loaded&&!contests.length?el("div",{class:"note"},"아직 수집된 대회가 없어요. GitHub의 Actions 탭에서 '대회 자동 검색'을 한 번 실행하면 채워져요."):"");
+}
+
+// ---- 상세 ----
+function addPoster(box,c){
+  const u=safeUrl(c.poster);if(!u)return;
+  const img=el("img",{src:u,alt:"",loading:"lazy",referrerpolicy:"no-referrer"});
+  img.addEventListener("error",()=>img.remove());
+  box.append(img);
+}
+const isNew=c=>c.addedAt&&(Date.now()-new Date(c.addedAt+"T00:00:00"))/864e5<=3;
+function row(k,v){return v?[el("dt",{},k),el("dd",{},v)]:[]}
+function openDetail(c){
+  const n=dleft(c.deadline);
+  const poster=el("div",{class:"poster",style:"background:linear-gradient(160deg,"+colorOf(c)+",#000a)"},
+    el("div",{class:"ps"},(c.fields||[]).join(" · ")),
+    el("div",{class:"pt"},c.title),
+    el("div",{class:"ps"},(c.organizer||"")+(c.deadline?"\n접수 ~ "+c.deadline:"")));
+  poster.style.whiteSpace="pre-line";addPoster(poster,c);poster.querySelectorAll(".ps,.pt").forEach(x=>{x.style.position="relative";x.style.textShadow="0 1px 6px #000a"});
+  const apply=safeUrl(c.applyUrl),src=safeUrl(c.sourceUrl);
+  const d=$("detail");d.replaceChildren(
+    el("div",{class:"detail"},
+      el("div",{},poster,el("div",{class:"meta",style:"margin-top:6px"},"포스터는 원문 페이지의 대표 이미지예요(없으면 자동 생성).")),
+      el("div",{},
+        el("h2",{},c.title),
+        el("p",{class:"sub"},c.organizer||""),
+        el("dl",{},
+          row("접수 마감",(c.deadline||"미정")+" ("+ddayText(n)+")"),
+          row("대회 일정",c.eventDate),
+          row("대상 연령",ageText(c)),
+          row("국가",scopeText(c)),
+          row("분야",(c.fields||[]).join(", ")),
+          row("참가비",c.fee),
+          row("상금/혜택",c.prize),
+          row("참가 조건",c.requirements),
+          row("소개",c.summary)),
+        el("div",{class:"row"},
+          apply?el("a",{class:"btn pri",href:apply,target:"_blank",rel:"noopener"},"신청하러 가기 ↗"):null,
+          src?el("a",{class:"btn",href:src,target:"_blank",rel:"noopener"},"원문 보기 ↗"):null,
+          el("button",{class:"btn",onclick:()=>$("detailOv").classList.remove("show")},"닫기")),
+        el("div",{class:"meta",style:"margin-top:10px"},"정보는 AI가 수집해서 틀릴 수 있어요. 신청 전에 원문에서 마감일과 자격을 꼭 확인하세요."))));
+  $("detailOv").classList.add("show");
+}
+
+// ---- 관심사 설정 (첫 실행 온보딩 겸용) ----
+function openPrefs(first){
+  const tmp={fields:new Set(prefs.fields),countries:new Set(prefs.countries)};
+  const age=el("input",{type:"number",min:5,max:99,placeholder:"예: 16",value:prefs.age,style:"width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit"});
+  const mk=(items,set)=>el("div",{class:"chips"},items.map(x=>{const b=el("button",{class:"chip"+(set.has(x)?" on":""),onclick:()=>{set.has(x)?set.delete(x):set.add(x);b.classList.toggle("on")}},x);return b}));
+  $("prefSheet").replaceChildren(
+    el("h2",{},first?"처음이시네요! 관심사를 알려주세요":"관심사 설정"),
+    el("p",{class:"sub"},"설정한 내용으로 기본 필터가 정해지고, 자동 검색이 새 대회를 찾으면 이 조건에 맞는 것만 알림으로 보내요."),
+    el("div",{class:"pref-grid"},
+      el("div",{},el("label",{class:"meta"},"내 나이(만)"),age),
+      el("div",{},el("div",{class:"meta"},"관심 분야 (복수 선택)"),mk(FIELDS,tmp.fields)),
+      el("div",{},el("div",{class:"meta"},"관심 국가 (복수 선택)"),mk(COUNTRIES,tmp.countries))),
+    el("p",{class:"sub",style:"margin-top:14px"},"저장하면 아래 설정값이 만들어져요. 자동 검색과 알림에 반영하려면 GitHub 저장소의 Settings → Variables → PREFS_JSON에 붙여 넣으세요."),
+    (()=>{const t=el("textarea",{class:"json",readonly:"readonly"});t.value=JSON.stringify({fields:prefs.fields,age:prefs.age,countries:prefs.countries});t.addEventListener("focus",()=>t.select());return t})(),
+    el("div",{class:"row"},
+      el("button",{class:"btn pri",onclick:async()=>{
+        prefs.fields=[...tmp.fields];prefs.countries=[...tmp.countries];prefs.age=age.value;
+        saveLocal();applyPrefs();$("prefOv").classList.remove("show")}},"저장"),
+      first?null:el("button",{class:"btn",onclick:()=>$("prefOv").classList.remove("show")},"취소")));
+  $("prefOv").classList.add("show");
+}
+function applyPrefs(){
+  filt.age=prefs.age||"";$("age").value=filt.age;
+  filt.fields=new Set(prefs.fields);buildChips();render();
+}
+function buildChips(){
+  const box=$("fieldChips");box.replaceChildren();
+  for(const f of FIELDS){const b=el("button",{class:"chip"+(filt.fields.has(f)?" on":""),onclick:()=>{filt.fields.has(f)?filt.fields.delete(f):filt.fields.add(f);b.classList.toggle("on");render()}},f);box.append(b)}
+}
+
+// ---- 수집된 대회 데이터 읽기 ----
+async function loadData(){
+  try{
+    const r=await fetch("data/contests.json?t="+Date.now(),{cache:"no-store"});
+    const j=await r.json();
+    contests=Array.isArray(j)?j.filter(c=>c&&!c.skipped&&c.title):[];
+  }catch(e){contests=[]}
+  loaded=true;render();
+}
+
+// ---- 시작 ----
+function init(){
+  const cs=$("country");cs.append(el("option",{value:"all"},"전체 국가"));COUNTRIES.forEach(c=>cs.append(el("option",{value:c},c==="Global"?"Global (전 세계 참가 가능)":c)));
+  $("q").addEventListener("input",e=>{filt.q=e.target.value;render()});
+  $("age").addEventListener("input",e=>{filt.age=e.target.value;render()});
+  cs.addEventListener("change",e=>{filt.country=e.target.value;render()});
+  $("sort").addEventListener("change",e=>{filt.sort=e.target.value;render()});
+  $("past").addEventListener("change",e=>{filt.past=e.target.value;render()});
+  $("prefBtn").addEventListener("click",()=>openPrefs(false));
+  for(const id of["detailOv","prefOv"])$(id).addEventListener("click",e=>{if(e.target.id===id&&!(id==="prefOv"&&window.__first))$(id).classList.remove("show")});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")$("detailOv").classList.remove("show")});
+  const had=loadLocal();
+  buildChips();
+  if(had)applyPrefs();else{render();window.__first=true;openPrefs(true)}
+  loadData();
+  if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+init();
+</script>
+</body>
+</html>
