@@ -1,10 +1,10 @@
 // 대회 자동 검색 스크립트 (GitHub Actions에서 하루 2번 실행)
-// 흐름: Tavily 검색 → 새 페이지 본문 읽기 → Gemini로 정보 추출 → data/contests.json 갱신 → ntfy 알림
+// 흐름: 웹 검색(Tavily, 없으면 DuckDuckGo) → 새 페이지 본문 읽기 → GitHub Models(무료 AI)로 정보 추출 → data/contests.json 갱신 → ntfy 알림
 import fs from "node:fs";
 import crypto from "node:crypto";
 
-const { TAVILY_API_KEY, GEMINI_API_KEY, NTFY_TOPIC, PREFS_JSON } = process.env;
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const { TAVILY_API_KEY, GITHUB_TOKEN, NTFY_TOPIC, PREFS_JSON } = process.env;
+const MODEL = process.env.AI_MODEL || "openai/gpt-4.1-mini";
 const MAX_QUERIES = +(process.env.MAX_QUERIES || 8);
 const MAX_NEW_PAGES = +(process.env.MAX_NEW_PAGES || 15);
 const DATA_FILE = "data/contests.json";
@@ -13,7 +13,7 @@ const FIELDS = ["과학","공학/로봇","코딩/SW","수학","우주/항공","�
 const COUNTRIES = ["Global","한국","미국","일본","중국","영국","독일","캐나다","호주","싱가포르","인도","기타"];
 const EN = {"과학":"science","공학/로봇":"engineering robotics","코딩/SW":"coding hackathon","수학":"math","우주/항공":"space aerospace","발명/특허":"invention","디자인/예술":"design art","창업/경영":"entrepreneurship","글쓰기/공모전":"writing essay","기타":""};
 
-if (!TAVILY_API_KEY || !GEMINI_API_KEY) { console.error("TAVILY_API_KEY, GEMINI_API_KEY 시크릿이 필요해요."); process.exit(1); }
+if (!GITHUB_TOKEN) { console.error("GITHUB_TOKEN이 없어요. 워크플로의 permissions에 models: read가 있는지 확인하세요."); process.exit(1); }
 
 let prefs = {};
 try { prefs = JSON.parse(PREFS_JSON || "{}"); } catch { console.warn("PREFS_JSON 형식 오류, 기본값 사용"); }
@@ -36,6 +36,20 @@ function buildQueries() {
   for (let i = qs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [qs[i], qs[j]] = [qs[j], qs[i]]; }
   return qs.slice(0, MAX_QUERIES);
 }
+
+async function ddg(query) {
+  const r = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), { headers: { "User-Agent": "Mozilla/5.0 (compatible; ContestFinderBot/1.0)" }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`DuckDuckGo ${r.status}`);
+  const html = await r.text();
+  const out = [];
+  for (const m of html.matchAll(/class="result__a"[^>]*href="([^"]+)"/g)) {
+    let href = m[1];
+    try { const u = new URL(href, "https://duckduckgo.com"); href = u.searchParams.get("uddg") || u.href; } catch { continue; }
+    if (href.startsWith("https://")) out.push({ url: href, content: "" });
+  }
+  return out.slice(0, 8);
+}
+async function webSearch(query) { return TAVILY_API_KEY ? tavily(query) : ddg(query); }
 
 async function tavily(query) {
   const r = await fetch("https://api.tavily.com/search", {
@@ -64,7 +78,7 @@ async function readPage(url) {
   const ct = r.headers.get("content-type") || "";
   if (!ct.includes("html")) throw new Error("not html");
   const html = await r.text();
-  return { text: stripHtml(html).slice(0, 9000), poster: ogImage(html, url) };
+  return { text: stripHtml(html).slice(0, 5000), poster: ogImage(html, url) };
 }
 
 async function extract(url, text, snippet) {
@@ -79,15 +93,17 @@ JSON 스키마: {"is_contest":bool,"title":str,"organizer":str|null,"fields":[st
 URL: ${url}
 검색 요약: ${snippet || ""}
 페이지 내용: ${text}`;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+  const r = await fetch("https://models.github.ai/inference/chat/completions", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } }),
+    headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${GITHUB_TOKEN}` },
+    body: JSON.stringify({ model: MODEL, temperature: 0.1, response_format: { type: "json_object" }, messages: [
+      { role: "system", content: "너는 웹페이지에서 대회 정보를 추출해 JSON으로만 답하는 도구야." },
+      { role: "user", content: prompt }] }),
     signal: AbortSignal.timeout(60000),
   });
-  if (!r.ok) throw new Error(`Gemini ${r.status} ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) throw new Error(`GitHub Models ${r.status} ${(await r.text()).slice(0, 200)}`);
   const j = await r.json();
-  const raw = j.candidates?.[0]?.content?.parts?.[0]?.text;
+  const raw = j.choices?.[0]?.message?.content;
   return JSON.parse(raw);
 }
 
@@ -119,7 +135,7 @@ const known = new Set(db.map(c => c.sourceUrl));
 const candidates = new Map();
 for (const q of buildQueries()) {
   try {
-    for (const r of await tavily(q)) if (r.url && !known.has(r.url) && !candidates.has(r.url)) candidates.set(r.url, r.content);
+    for (const r of await webSearch(q)) if (r.url && !known.has(r.url) && !candidates.has(r.url)) candidates.set(r.url, r.content);
   } catch (e) { console.warn("검색 실패:", q, e.message); }
   await sleep(500);
 }
@@ -129,7 +145,7 @@ const added = [];
 for (const [url, snippet] of [...candidates].slice(0, MAX_NEW_PAGES)) {
   try {
     const { text, poster } = await readPage(url);
-    await sleep(5000); // 무료 Gemini 분당 호출 제한 대비
+    await sleep(5000); // 무료 AI 분당 호출 제한 대비
     const x = await extract(url, text, snippet);
     if (!x || !x.is_contest || typeof x.title !== "string") { console.log("건너뜀(대회 아님):", url); known.add(url); db.push({ id: "skip-" + crypto.createHash("sha1").update(url).digest("hex").slice(0, 10), skipped: true, sourceUrl: url, addedAt: today }); continue; }
     const deadline = isDate(x.deadline) ? x.deadline : null;
