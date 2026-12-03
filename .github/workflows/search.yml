@@ -1,0 +1,32 @@
+name: 대회 자동 검색
+on:
+  schedule:
+    - cron: "0 22 * * *"   # 한국시간 07:00
+    - cron: "0 10 * * *"   # 한국시간 19:00
+  workflow_dispatch:         # 수동 실행 버튼
+
+permissions:
+  contents: write
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 검색 및 정보 추출
+        env:
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          PREFS_JSON: ${{ vars.PREFS_JSON }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: node scripts/search.mjs
+      - name: 결과 저장
+        run: |
+          git config user.name "contest-bot"
+          git config user.email "contest-bot@users.noreply.github.com"
+          git add data/contests.json
+          git diff --staged --quiet || (git commit -m "대회 데이터 업데이트" && git push)
