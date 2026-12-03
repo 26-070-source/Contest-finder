@@ -1,12 +1,13 @@
 name: 대회 자동 검색
 on:
   schedule:
-    - cron: "0 22 * * *"   # 한국시간 07:00
-    - cron: "0 10 * * *"   # 한국시간 19:00
-  workflow_dispatch:         # 수동 실행 버튼
+    - cron: "0 22 * * *"
+    - cron: "0 10 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
+  models: read
 
 jobs:
   search:
@@ -19,10 +20,10 @@ jobs:
       - name: 검색 및 정보 추출
         env:
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           PREFS_JSON: ${{ vars.PREFS_JSON }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
         run: node scripts/search.mjs
       - name: 결과 저장
         run: |
